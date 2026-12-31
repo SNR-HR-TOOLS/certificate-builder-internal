@@ -11,9 +11,11 @@ import {
   ElegantTemplate,
   ExecutiveTemplate,
   GeometricTemplate,
+  MAX_SIGNATORIES,
   MinimalistTemplate,
   ModernTemplate,
   PremiumDarkTemplate,
+  type Signatory,
 } from "@/components/templates/CertificateTemplates";
 import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
@@ -31,10 +33,12 @@ import {
   Layers,
   LogOut,
   PenLine,
+  Plus,
   Printer,
   QrCode,
   RefreshCw,
   Sparkles,
+  Trash2,
   Type,
   Upload,
   UserCheck,
@@ -109,7 +113,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Managing Director",
+    sig2Name: "Manager, Human Resources",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-CMMI-2026-0842",
@@ -160,7 +164,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Managing Director",
+    sig2Name: "Manager, Human Resources",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-TRN-2026-1120",
@@ -186,7 +190,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Managing Director",
+    sig2Name: "Manager, Human Resources",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-EXC-2026-0045",
@@ -211,7 +215,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Managing Director",
+    sig2Name: "Manager, Human Resources",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-APP-2026-0198",
@@ -237,7 +241,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Managing Director",
+    sig2Name: "Manager, Human Resources",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-CERT-2026-001",
@@ -245,6 +249,12 @@ const PRESETS: Preset[] = [
     template: "Classic",
   },
 ];
+
+function presetSignatory(preset: Preset, position: "left" | "right") {
+  return position === "left"
+    ? { name: preset.sig1Name, role: preset.sig1Role, org: preset.sig1Org }
+    : { name: preset.sig2Name, role: preset.sig2Role, org: preset.sig2Org };
+}
 
 /* ─── Main Builder Page ────────────────────────────────────────── */
 export default function BuilderPage() {
@@ -278,22 +288,58 @@ export default function BuilderPage() {
   const [periodLabel, setPeriodLabel] = useState(defaultPreset.periodLabel);
   const [period, setPeriod] = useState(defaultPreset.period);
 
-  // Left Signatory (Sig 1)
-  const [sig1Name, setSig1Name] = useState(defaultPreset.sig1Name);
-  const [sig1Role, setSig1Role] = useState(defaultPreset.sig1Role);
-  const [sig1Org, setSig1Org] = useState(defaultPreset.sig1Org);
-  const [sig1Img, setSig1Img] = useState<string>(ceoSign.src);
+  // Signatories: left and right always exist; extras are added by the user
+  const [signatories, setSignatories] = useState<Signatory[]>([
+    {
+      id: "left",
+      position: "left",
+      ...presetSignatory(defaultPreset, "left"),
+      img: ceoSign.src,
+      visible: false,
+    },
+    {
+      id: "right",
+      position: "right",
+      ...presetSignatory(defaultPreset, "right"),
+      img: hrSign.src,
+      visible: true,
+    },
+  ]);
+  const nextSignatoryId = useRef(1);
 
-  // Right Signatory (Sig 2)
-  const [sig2Name, setSig2Name] = useState(defaultPreset.sig2Name);
-  const [sig2Role, setSig2Role] = useState(defaultPreset.sig2Role);
-  const [sig2Org, setSig2Org] = useState(defaultPreset.sig2Org);
-  const [sig2Img, setSig2Img] = useState<string>(hrSign.src);
+  const updateSignatory = (id: string, changes: Partial<Signatory>) =>
+    setSignatories((list) =>
+      list.map((sig) => (sig.id === id ? { ...sig, ...changes } : sig)),
+    );
+
+  const addSignatory = () => {
+    const id = `extra-${nextSignatoryId.current++}`;
+    setSignatories((list) =>
+      list.length >= MAX_SIGNATORIES
+        ? list
+        : [
+            ...list,
+            {
+              id,
+              position: "extra",
+              name: "Signatory Name",
+              role: "Designation",
+              org: organization,
+              img: "",
+              visible: true,
+            },
+          ],
+    );
+  };
+
+  const removeSignatory = (id: string) =>
+    setSignatories((list) => list.filter((sig) => sig.id !== id));
 
   // Metadata
   const [serial, setSerial] = useState(defaultPreset.serial);
   const [date, setDate] = useState(defaultPreset.date);
   const [showWatermark, setShowWatermark] = useState(true);
+  const [showFooter, setShowFooter] = useState(false);
   const [showQrCode, setShowQrCode] = useState(true);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
@@ -336,36 +382,41 @@ export default function BuilderPage() {
     setShowPeriod(preset.showPeriod);
     setPeriodLabel(preset.periodLabel);
     setPeriod(preset.period);
-    setSig1Name(preset.sig1Name);
-    setSig1Role(preset.sig1Role);
-    setSig1Org(preset.sig1Org);
-    setSig2Name(preset.sig2Name);
-    setSig2Role(preset.sig2Role);
-    setSig2Org(preset.sig2Org);
+    // Presets only set the left/right text; images, switches and extras stay
+    setSignatories((list) =>
+      list.map((sig) =>
+        sig.position === "extra"
+          ? sig
+          : { ...sig, ...presetSignatory(preset, sig.position) },
+      ),
+    );
     setSerial(preset.serial);
     setDate(preset.date);
   };
 
+  // Details shared by the QR code and the copied verification link.
+  // Only signatories shown on the certificate are included.
+  const verifyParams = new URLSearchParams({
+    serial,
+    name,
+    title,
+    subtitle,
+    date,
+    period,
+    periodLabel,
+    org: organization,
+  });
+  const visibleSignatories = signatories.filter((sig) => sig.visible);
+  visibleSignatories.forEach((sig, idx) => {
+    verifyParams.set(`sig${idx + 1}Name`, sig.name);
+    verifyParams.set(`sig${idx + 1}Role`, sig.role);
+  });
+  const verifyPath = `/verify?${verifyParams.toString()}`;
+
   // Generate QR Code with verification URL
   useEffect(() => {
     let isCancelled = false;
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "";
-    const params = new URLSearchParams({
-      serial,
-      name,
-      title,
-      subtitle,
-      date,
-      period,
-      periodLabel,
-      sig1Name,
-      sig1Role,
-      sig2Name,
-      sig2Role,
-      org: organization,
-    });
-    const verifyUrl = `${origin}/verify?${params.toString()}`;
+    const verifyUrl = `${window.location.origin}${verifyPath}`;
 
     QRCode.toDataURL(verifyUrl, {
       width: 140,
@@ -382,20 +433,7 @@ export default function BuilderPage() {
     return () => {
       isCancelled = true;
     };
-  }, [
-    serial,
-    name,
-    title,
-    subtitle,
-    date,
-    period,
-    periodLabel,
-    sig1Name,
-    sig1Role,
-    sig2Name,
-    sig2Role,
-    organization,
-  ]);
+  }, [verifyPath]);
 
   // Export as PNG
   const exportImage = async (customName?: string, customSerial?: string) => {
@@ -467,21 +505,7 @@ export default function BuilderPage() {
   // Copy Verification Link
   const handleCopyVerifyLink = () => {
     if (typeof window !== "undefined") {
-      const params = new URLSearchParams({
-        serial,
-        name,
-        title,
-        subtitle,
-        date,
-        period,
-        periodLabel,
-        sig1Name,
-        sig1Role,
-        sig2Name,
-        sig2Role,
-        org: organization,
-      });
-      const url = `${window.location.origin}/verify?${params.toString()}`;
+      const url = `${window.location.origin}${verifyPath}`;
       navigator.clipboard.writeText(url);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
@@ -741,17 +765,11 @@ export default function BuilderPage() {
               periodLabel={periodLabel}
               period={period}
               showPeriod={showPeriod}
-              sig1Name={sig1Name}
-              sig1Role={sig1Role}
-              sig1Org={sig1Org}
-              sig1Img={sig1Img}
-              sig2Name={sig2Name}
-              sig2Role={sig2Role}
-              sig2Org={sig2Org}
-              sig2Img={sig2Img}
+              signatories={signatories}
               serial={serial}
               date={date}
               showWatermark={showWatermark}
+              showFooter={showFooter}
               showQrCode={showQrCode}
               qrDataUrl={qrDataUrl}
             />
@@ -1209,7 +1227,7 @@ export default function BuilderPage() {
                 </div>
 
                 {/* Toggles */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-[#e6e1d2]">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[#e6e1d2]">
                   <div className="flex items-center justify-between p-3.5 bg-white rounded-lg border border-[#d8d4c8]">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-[#1f2536]">
@@ -1225,16 +1243,43 @@ export default function BuilderPage() {
                     />
                   </div>
 
-                  <div className="flex items-center justify-between p-3.5 bg-white rounded-lg border border-[#d8d4c8]">
+                  <div className="flex items-center justify-between gap-3 p-3.5 bg-white rounded-lg border border-[#d8d4c8]">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#1f2536]">
+                        Certificate Footer
+                      </p>
+                      <p className="text-[11px] text-[#6b6657] mt-0.5">
+                        Bottom row with certificate ID, date and QR code
+                      </p>
+                    </div>
+                    <Switch
+                      checked={showFooter}
+                      onChange={setShowFooter}
+                      label="Show certificate footer"
+                    />
+                  </div>
+
+                  <div
+                    className={`flex items-center justify-between gap-3 p-3.5 bg-white rounded-lg border border-[#d8d4c8] ${
+                      showFooter ? "" : "opacity-50"
+                    }`}
+                  >
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-[#1f2536]">
                         Verification QR Code
                       </p>
                       <p className="text-[11px] text-[#6b6657] mt-0.5">
-                        Scannable QR code linking to verification page
+                        {showFooter
+                          ? "Scannable QR code linking to verification page"
+                          : "Turn on the footer to show the QR code"}
                       </p>
                     </div>
-                    <Switch checked={showQrCode} onChange={setShowQrCode} />
+                    <Switch
+                      checked={showFooter && showQrCode}
+                      onChange={setShowQrCode}
+                      disabled={!showFooter}
+                      label="Show verification QR code"
+                    />
                   </div>
                 </div>
               </div>
@@ -1422,92 +1467,53 @@ export default function BuilderPage() {
             {/* ── TAB 4: Signatories ──────────────────────────────── */}
             {activeTab === "signatories" && (
               <div className="space-y-6">
-                <div className="border-b border-[#e6e1d2] pb-2">
-                  <h3 className="text-base font-bold text-[#1f2536]">
-                    Authorized Signatories
-                  </h3>
-                  <p className="text-xs text-[#6b6657] mt-0.5">
-                    Configure signatories, designations, company name, and
-                    signature graphics.
-                  </p>
+                <div className="border-b border-[#e6e1d2] pb-2 flex items-end justify-between gap-3 flex-wrap">
+                  <div>
+                    <h3 className="text-base font-bold text-[#1f2536]">
+                      Authorized Signatories
+                    </h3>
+                    <p className="text-xs text-[#6b6657] mt-0.5">
+                      Switch each signature on or off, and configure names,
+                      designations, company name, and signature graphics.
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-[#6b6657]">
+                    {visibleSignatories.length} of {signatories.length} shown on
+                    certificate
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Left Signatory */}
-                  <div className="bg-white p-4 rounded-xl border border-[#d8d4c8] space-y-3">
-                    <div className="flex items-center gap-2 border-b border-[#e6e1d2] pb-2">
-                      <PenLine className="w-4 h-4 text-[#b8862e]" />
-                      <h4 className="font-bold text-sm text-[#1f2536]">
-                        Left Signatory (Signatory 1)
-                      </h4>
-                    </div>
+                  {signatories.map((sig, idx) => (
+                    <SignatoryCard
+                      key={sig.id}
+                      number={idx + 1}
+                      signatory={sig}
+                      onChange={(changes) => updateSignatory(sig.id, changes)}
+                      onRemove={
+                        sig.position === "extra"
+                          ? () => removeSignatory(sig.id)
+                          : undefined
+                      }
+                    />
+                  ))}
+                </div>
 
-                    <Field
-                      label="Signatory Name / Title"
-                      value={sig1Name}
-                      onChange={setSig1Name}
-                      hint="e.g. Authorized Signatory, G. Mallikarjuna"
-                    />
-                    <Field
-                      label="Designation / Role"
-                      value={sig1Role}
-                      onChange={setSig1Role}
-                      hint="e.g. Authorized Signatory, Chief Executive Officer"
-                    />
-                    <Field
-                      label="Organization / Subtitle"
-                      value={sig1Org}
-                      onChange={setSig1Org}
-                      hint="e.g. SNR Edatas Private Limited"
-                    />
-
-                    <ImageUpload
-                      label="Signature Image"
-                      value={sig1Img}
-                      onChange={setSig1Img}
-                      onClear={() => setSig1Img("")}
-                      icon={<PenLine className="w-5 h-5" />}
-                      hint="Upload transparent PNG signature"
-                    />
-                  </div>
-
-                  {/* Right Signatory */}
-                  <div className="bg-white p-4 rounded-xl border border-[#d8d4c8] space-y-3">
-                    <div className="flex items-center gap-2 border-b border-[#e6e1d2] pb-2">
-                      <PenLine className="w-4 h-4 text-[#b8862e]" />
-                      <h4 className="font-bold text-sm text-[#1f2536]">
-                        Right Signatory (Signatory 2)
-                      </h4>
-                    </div>
-
-                    <Field
-                      label="Signatory Name / Title"
-                      value={sig2Name}
-                      onChange={setSig2Name}
-                      hint="e.g. Managing Director, Anuradha.A.J"
-                    />
-                    <Field
-                      label="Designation / Role"
-                      value={sig2Role}
-                      onChange={setSig2Role}
-                      hint="e.g. SNR Edatas Private Limited, Managing Director"
-                    />
-                    <Field
-                      label="Organization / Subtitle"
-                      value={sig2Org}
-                      onChange={setSig2Org}
-                      hint="e.g. SNR Edatas Private Limited"
-                    />
-
-                    <ImageUpload
-                      label="Signature Image"
-                      value={sig2Img}
-                      onChange={setSig2Img}
-                      onClear={() => setSig2Img("")}
-                      icon={<PenLine className="w-5 h-5" />}
-                      hint="Upload transparent PNG signature"
-                    />
-                  </div>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={addSignatory}
+                    disabled={signatories.length >= MAX_SIGNATORIES}
+                    className="px-4 py-2 rounded-md text-xs font-bold bg-[#1f2536] text-white hover:bg-[#2c3450] transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Signatory
+                  </button>
+                  <span className="text-[11px] text-[#6b6657]">
+                    {signatories.length >= MAX_SIGNATORIES
+                      ? `Maximum of ${MAX_SIGNATORIES} signatories reached`
+                      : `Up to ${MAX_SIGNATORIES} signatories. Extra ones appear between the left and right signatures.`}
+                  </span>
                 </div>
               </div>
             )}
@@ -1809,20 +1815,112 @@ function Field({
   );
 }
 
+function SignatoryCard({
+  number,
+  signatory,
+  onChange,
+  onRemove,
+}: {
+  number: number;
+  signatory: Signatory;
+  onChange: (changes: Partial<Signatory>) => void;
+  onRemove?: () => void;
+}) {
+  const heading =
+    signatory.position === "left"
+      ? "Left Signatory"
+      : signatory.position === "right"
+        ? "Right Signatory"
+        : "Additional Signatory";
+
+  return (
+    <div className="bg-white p-4 rounded-xl border border-[#d8d4c8] space-y-3">
+      <div className="flex items-center justify-between gap-3 flex-wrap border-b border-[#e6e1d2] pb-2">
+        <div className="flex items-center gap-2">
+          <PenLine className="w-4 h-4 text-[#b8862e]" />
+          <h4 className="font-bold text-sm text-[#1f2536]">
+            {heading} (Signatory {number})
+          </h4>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="text-[11px] font-semibold text-[#6b6657]">
+            {signatory.visible ? "Shown" : "Hidden"}
+          </span>
+          <Switch
+            checked={signatory.visible}
+            onChange={(visible) => onChange({ visible })}
+            label={`Show signatory ${number} on certificate`}
+          />
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              title="Remove signatory"
+              aria-label={`Remove signatory ${number}`}
+              className="p-1.5 rounded-md text-[#1f2536]/60 hover:text-[#991b1b] hover:bg-[#fef2f2] transition-colors"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div
+        className={`space-y-3 transition-opacity ${
+          signatory.visible ? "" : "opacity-50"
+        }`}
+      >
+        <Field
+          label="Signatory Name / Title"
+          value={signatory.name}
+          onChange={(name) => onChange({ name })}
+          hint="e.g. Manager, Human Resources, G. Mallikarjuna"
+        />
+        <Field
+          label="Designation / Role"
+          value={signatory.role}
+          onChange={(role) => onChange({ role })}
+          hint="e.g. Chief Executive Officer, Managing Director"
+        />
+        <Field
+          label="Organization / Subtitle"
+          value={signatory.org}
+          onChange={(org) => onChange({ org })}
+          hint="e.g. SNR Edatas Private Limited"
+        />
+        <ImageUpload
+          label="Signature Image"
+          value={signatory.img}
+          onChange={(img) => onChange({ img })}
+          onClear={() => onChange({ img: "" })}
+          icon={<PenLine className="w-5 h-5" />}
+          hint="Upload transparent PNG signature"
+        />
+      </div>
+    </div>
+  );
+}
+
 function Switch({
   checked,
   onChange,
+  label,
+  disabled = false,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
+  label?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#b8862e] ${
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer disabled:cursor-not-allowed rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#b8862e] ${
         checked ? "bg-[#b8862e]" : "bg-[#d8d4c8]"
       }`}
     >

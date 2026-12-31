@@ -3,6 +3,21 @@
 import snrWatermark from "@/assets/snr-logo-without-bg-water-mark.png";
 import { forwardRef } from "react";
 
+export interface Signatory {
+  id: string;
+  /** Left and right keep their place on the certificate; extras sit between them. */
+  position: "left" | "right" | "extra";
+  name: string;
+  role: string;
+  org: string;
+  /** Signature image URL. Empty leaves blank space above the line. */
+  img: string;
+  visible: boolean;
+}
+
+/** The most signatories every template has room for. */
+export const MAX_SIGNATORIES = 4;
+
 export interface TemplateProps {
   // Brand & Header
   logo: string;
@@ -22,17 +37,8 @@ export interface TemplateProps {
   period?: string;
   showPeriod?: boolean;
 
-  // Signatory 1 (Left)
-  sig1Name?: string;
-  sig1Role?: string;
-  sig1Org?: string;
-  sig1Img?: string;
-
-  // Signatory 2 (Right)
-  sig2Name?: string;
-  sig2Role?: string;
-  sig2Org?: string;
-  sig2Img?: string;
+  // Signatories (hidden ones are skipped)
+  signatories: Signatory[];
 
   // Metadata
   serial: string;
@@ -42,16 +48,10 @@ export interface TemplateProps {
 
   // Options
   showWatermark: boolean;
+  /** Certificate ID, date and QR code row at the bottom. */
+  showFooter: boolean;
   showQrCode?: boolean;
   qrDataUrl?: string;
-
-  // Backward-compatibility aliases
-  ceoName?: string;
-  ceoRole?: string;
-  sigImg?: string;
-  hrName?: string;
-  hrRole?: string;
-  sigImgRight?: string;
 }
 
 /* ─── Normalize Props ─────────────────────────────────────────── */
@@ -72,19 +72,13 @@ function normalizeProps(props: TemplateProps) {
     periodLabel: props.periodLabel ?? "Training Period",
     period: props.period ?? "",
     showPeriod: props.showPeriod !== false && Boolean(props.period),
-    sig1Name: props.sig1Name ?? props.ceoName ?? "Authorized Signatory",
-    sig1Role: props.sig1Role ?? props.ceoRole ?? "Authorized Signatory",
-    sig1Org: props.sig1Org ?? "",
-    sig1Img: props.sig1Img ?? props.sigImg ?? "",
-    sig2Name: props.sig2Name ?? props.hrName ?? "Managing Director",
-    sig2Role: props.sig2Role ?? props.hrRole ?? "SNR Edatas Private Limited",
-    sig2Org: props.sig2Org ?? "SNR Edatas Private Limited",
-    sig2Img: props.sig2Img ?? props.sigImgRight ?? "",
+    signatories: props.signatories.filter((sig) => sig.visible),
     serial: props.serial || "SNR-CERT-001",
     idLabel: props.idLabel ?? "CERTIFICATE ID",
     date: props.date || new Date().toLocaleDateString("en-GB"),
     dateLabel: props.dateLabel ?? "DATE",
     showWatermark: props.showWatermark,
+    showFooter: props.showFooter,
     showQrCode: Boolean(props.showQrCode && props.qrDataUrl),
     qrDataUrl: props.qrDataUrl,
   };
@@ -224,57 +218,54 @@ function SubtitleBadge({
 /* ─── Signature Block ─────────────────────────────────────────── */
 function SignatureBlock({
   align,
-  signature,
-  name,
-  role,
-  org,
+  signatory,
+  width,
   dark = false,
 }: {
   align: "left" | "right" | "center";
-  signature?: string;
-  name: string;
-  role: string;
-  org?: string;
+  signatory: Signatory;
+  /** Fixed width in px, so long text wraps when several signatures share a row. */
+  width?: number;
   dark?: boolean;
 }) {
+  const { name, role, org, img } = signatory;
   const isRight = align === "right";
   const isCenter = align === "center";
   return (
     <div
-      className={`flex flex-col ${
+      className={`flex flex-col ${width ? "shrink-0 break-words" : ""} ${
         isRight
           ? "items-end text-right"
           : isCenter
             ? "items-center text-center"
             : "items-start text-left"
       }`}
+      style={width ? { width: `${width}px` } : undefined}
     >
-      <div className="h-14 flex items-end justify-center mb-1">
-        {signature ? (
+      <div className="h-14 max-w-full flex items-end justify-center mb-1">
+        {img && (
           <img
-            src={signature}
+            src={img}
             alt="signature"
-            className="max-h-14 max-w-[180px] object-contain"
+            className="max-h-14 max-w-[min(180px,100%)] object-contain"
             style={dark ? { filter: "brightness(0) invert(1)" } : undefined}
           />
-        ) : (
-          <div className="h-14" />
         )}
       </div>
       <div
-        className={`w-[180px] h-[1.5px] ${
+        className={`w-full ${width ? "" : "min-w-[180px]"} h-[1.5px] ${
           dark ? "bg-white/30" : "bg-[#1f2536]/50"
         }`}
       />
       <p
-        className={`mt-1.5 text-[12.5px] font-bold tracking-wide ${
+        className={`mt-1.5 max-w-full text-[12.5px] font-bold tracking-wide ${
           dark ? "text-white" : "text-[#1f2536]"
         }`}
       >
         {name}
       </p>
       <p
-        className={`text-[11px] mt-0.5 font-medium ${
+        className={`text-[11px] mt-0.5 max-w-full font-medium ${
           dark ? "text-[#f8f9fa]/75" : "text-[#1f2536]/75"
         }`}
       >
@@ -282,13 +273,89 @@ function SignatureBlock({
       </p>
       {org && org !== role && (
         <p
-          className={`text-[10px] mt-0.5 ${
+          className={`text-[10px] mt-0.5 max-w-full ${
             dark ? "text-[#f8f9fa]/50" : "text-[#1f2536]/60"
           }`}
         >
           {org}
         </p>
       )}
+    </div>
+  );
+}
+
+/* ─── Signature Group (lays out every visible signatory) ───────── */
+function SignatureGroup({
+  signatories,
+  layout,
+  align = "center",
+  gap = 56,
+  dark = false,
+}: {
+  signatories: Signatory[];
+  /** split: spread across the page. inline: side by side. stack: one per line. */
+  layout: "split" | "inline" | "stack";
+  align?: "left" | "right" | "center";
+  /** Space between one or two inline signatures; tightened when there are more. */
+  gap?: number;
+  dark?: boolean;
+}) {
+  const left = signatories.filter((sig) => sig.position === "left");
+  const extras = signatories.filter((sig) => sig.position === "extra");
+  const right = signatories.filter((sig) => sig.position === "right");
+  const count = signatories.length;
+
+  if (layout === "split") {
+    const width = count > 2 ? 200 : undefined;
+    const render = (
+      list: Signatory[],
+      blockAlign: "left" | "right" | "center",
+    ) =>
+      list.map((sig) => (
+        <SignatureBlock
+          key={sig.id}
+          align={blockAlign}
+          signatory={sig}
+          width={width}
+          dark={dark}
+        />
+      ));
+    return (
+      <div className="w-full grid grid-cols-[1fr_auto_1fr] gap-8 items-start">
+        <div className="flex justify-start">{render(left, "left")}</div>
+        <div className="flex gap-8">{render(extras, "center")}</div>
+        <div className="flex justify-end">{render(right, "right")}</div>
+      </div>
+    );
+  }
+
+  const ordered = [...left, ...extras, ...right];
+  const isStack = layout === "stack";
+  const width = isStack || count <= 2 ? undefined : count === 3 ? 165 : 132;
+  const spacing = isStack
+    ? count > 2
+      ? 12
+      : 24
+    : count > 3
+      ? 16
+      : count === 3
+        ? 24
+        : gap;
+
+  return (
+    <div
+      className={isStack ? "flex flex-col items-end" : "flex items-start shrink-0"}
+      style={{ gap: `${spacing}px` }}
+    >
+      {ordered.map((sig) => (
+        <SignatureBlock
+          key={sig.id}
+          align={align}
+          signatory={sig}
+          width={width}
+          dark={dark}
+        />
+      ))}
     </div>
   );
 }
@@ -451,34 +518,21 @@ export const ClassicTemplate = forwardRef<HTMLDivElement, TemplateProps>(
           </div>
 
           {/* Signatures + Footer */}
-          <div className="w-full mt-auto">
-            <div className="grid grid-cols-2 gap-8 items-end">
-              <SignatureBlock
-                align="left"
-                signature={p.sig1Img}
-                name={p.sig1Name}
-                role={p.sig1Role}
-                org={p.sig1Org}
-              />
-              <SignatureBlock
-                align="right"
-                signature={p.sig2Img}
-                name={p.sig2Name}
-                role={p.sig2Role}
-                org={p.sig2Org}
-              />
-            </div>
+          <div className={`w-full mt-auto ${p.showFooter ? "" : "pb-6"}`}>
+            <SignatureGroup signatories={p.signatories} layout="split" />
 
-            <div className="mt-4 pt-2.5 border-t border-[#1f2536]/12">
-              <MetadataFooter
-                idLabel={p.idLabel}
-                serial={p.serial}
-                dateLabel={p.dateLabel}
-                date={p.date}
-                qrDataUrl={p.qrDataUrl}
-                showQrCode={p.showQrCode}
-              />
-            </div>
+            {p.showFooter && (
+              <div className="mt-4 pt-2.5 border-t border-[#1f2536]/12">
+                <MetadataFooter
+                  idLabel={p.idLabel}
+                  serial={p.serial}
+                  dateLabel={p.dateLabel}
+                  date={p.date}
+                  qrDataUrl={p.qrDataUrl}
+                  showQrCode={p.showQrCode}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -572,34 +626,25 @@ export const ModernTemplate = forwardRef<HTMLDivElement, TemplateProps>(
           {/* Footer Row */}
           <div className="w-full mt-auto">
             <div className="flex justify-between items-end border-t border-[#1f2536]/10 pt-4">
-              <div className="flex gap-14">
-                <SignatureBlock
-                  align="left"
-                  signature={p.sig1Img}
-                  name={p.sig1Name}
-                  role={p.sig1Role}
-                  org={p.sig1Org}
-                />
-                <SignatureBlock
-                  align="left"
-                  signature={p.sig2Img}
-                  name={p.sig2Name}
-                  role={p.sig2Role}
-                  org={p.sig2Org}
-                />
-              </div>
+              <SignatureGroup
+                signatories={p.signatories}
+                layout={p.showFooter ? "inline" : "split"}
+                align="left"
+              />
 
-              <div className="w-[340px]">
-                <MetadataFooter
-                  idLabel={p.idLabel}
-                  serial={p.serial}
-                  dateLabel={p.dateLabel}
-                  date={p.date}
-                  qrDataUrl={p.qrDataUrl}
-                  showQrCode={p.showQrCode}
-                  align="right"
-                />
-              </div>
+              {p.showFooter && (
+                <div className="w-[340px]">
+                  <MetadataFooter
+                    idLabel={p.idLabel}
+                    serial={p.serial}
+                    dateLabel={p.dateLabel}
+                    date={p.date}
+                    qrDataUrl={p.qrDataUrl}
+                    showQrCode={p.showQrCode}
+                    align="right"
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -680,34 +725,25 @@ export const MinimalistTemplate = forwardRef<HTMLDivElement, TemplateProps>(
 
           {/* Footer Area */}
           <div className="w-full flex justify-between items-end mt-auto pt-4 border-t border-[#e6e1d2]/70">
-            <div className="w-[320px]">
-              <MetadataFooter
-                idLabel={p.idLabel}
-                serial={p.serial}
-                dateLabel={p.dateLabel}
-                date={p.date}
-                qrDataUrl={p.qrDataUrl}
-                showQrCode={p.showQrCode}
-                align="between"
-              />
-            </div>
+            {p.showFooter && (
+              <div className="w-[320px]">
+                <MetadataFooter
+                  idLabel={p.idLabel}
+                  serial={p.serial}
+                  dateLabel={p.dateLabel}
+                  date={p.date}
+                  qrDataUrl={p.qrDataUrl}
+                  showQrCode={p.showQrCode}
+                  align="between"
+                />
+              </div>
+            )}
 
-            <div className="flex gap-10">
-              <SignatureBlock
-                align="center"
-                signature={p.sig1Img}
-                name={p.sig1Name}
-                role={p.sig1Role}
-                org={p.sig1Org}
-              />
-              <SignatureBlock
-                align="center"
-                signature={p.sig2Img}
-                name={p.sig2Name}
-                role={p.sig2Role}
-                org={p.sig2Org}
-              />
-            </div>
+            <SignatureGroup
+              signatories={p.signatories}
+              layout={p.showFooter ? "inline" : "split"}
+              gap={40}
+            />
           </div>
         </div>
       </div>
@@ -792,34 +828,21 @@ export const CorporateTemplate = forwardRef<HTMLDivElement, TemplateProps>(
           </div>
 
           {/* Signatures + Footer */}
-          <div className="w-full mt-auto">
-            <div className="grid grid-cols-2 gap-8 items-end">
-              <SignatureBlock
-                align="left"
-                signature={p.sig1Img}
-                name={p.sig1Name}
-                role={p.sig1Role}
-                org={p.sig1Org}
-              />
-              <SignatureBlock
-                align="right"
-                signature={p.sig2Img}
-                name={p.sig2Name}
-                role={p.sig2Role}
-                org={p.sig2Org}
-              />
-            </div>
+          <div className={`w-full mt-auto ${p.showFooter ? "" : "pb-6"}`}>
+            <SignatureGroup signatories={p.signatories} layout="split" />
 
-            <div className="mt-3.5 pt-2 border-t border-[#1f2536]/15">
-              <MetadataFooter
-                idLabel={p.idLabel}
-                serial={p.serial}
-                dateLabel={p.dateLabel}
-                date={p.date}
-                qrDataUrl={p.qrDataUrl}
-                showQrCode={p.showQrCode}
-              />
-            </div>
+            {p.showFooter && (
+              <div className="mt-3.5 pt-2 border-t border-[#1f2536]/15">
+                <MetadataFooter
+                  idLabel={p.idLabel}
+                  serial={p.serial}
+                  dateLabel={p.dateLabel}
+                  date={p.date}
+                  qrDataUrl={p.qrDataUrl}
+                  showQrCode={p.showQrCode}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -901,32 +924,23 @@ export const ElegantTemplate = forwardRef<HTMLDivElement, TemplateProps>(
           </div>
 
           <div className="w-full flex justify-between items-end mt-auto pt-3 border-t border-[#b8862e]/20">
-            <div className="w-[340px]">
-              <MetadataFooter
-                idLabel={p.idLabel}
-                serial={p.serial}
-                dateLabel={p.dateLabel}
-                date={p.date}
-                qrDataUrl={p.qrDataUrl}
-                showQrCode={p.showQrCode}
-              />
-            </div>
-            <div className="flex gap-12">
-              <SignatureBlock
-                align="center"
-                signature={p.sig1Img}
-                name={p.sig1Name}
-                role={p.sig1Role}
-                org={p.sig1Org}
-              />
-              <SignatureBlock
-                align="center"
-                signature={p.sig2Img}
-                name={p.sig2Name}
-                role={p.sig2Role}
-                org={p.sig2Org}
-              />
-            </div>
+            {p.showFooter && (
+              <div className="w-[340px]">
+                <MetadataFooter
+                  idLabel={p.idLabel}
+                  serial={p.serial}
+                  dateLabel={p.dateLabel}
+                  date={p.date}
+                  qrDataUrl={p.qrDataUrl}
+                  showQrCode={p.showQrCode}
+                />
+              </div>
+            )}
+            <SignatureGroup
+              signatories={p.signatories}
+              layout={p.showFooter ? "inline" : "split"}
+              gap={48}
+            />
           </div>
         </div>
       </div>
@@ -1010,33 +1024,24 @@ export const GeometricTemplate = forwardRef<HTMLDivElement, TemplateProps>(
           </div>
 
           <div className="w-full flex justify-between items-end mt-auto border-t border-[#e6e1d2] pt-3.5">
-            <div className="flex gap-14">
-              <SignatureBlock
-                align="left"
-                signature={p.sig1Img}
-                name={p.sig1Name}
-                role={p.sig1Role}
-                org={p.sig1Org}
-              />
-              <SignatureBlock
-                align="left"
-                signature={p.sig2Img}
-                name={p.sig2Name}
-                role={p.sig2Role}
-                org={p.sig2Org}
-              />
-            </div>
-            <div className="w-[340px]">
-              <MetadataFooter
-                idLabel={p.idLabel}
-                serial={p.serial}
-                dateLabel={p.dateLabel}
-                date={p.date}
-                qrDataUrl={p.qrDataUrl}
-                showQrCode={p.showQrCode}
-                align="right"
-              />
-            </div>
+            <SignatureGroup
+              signatories={p.signatories}
+              layout={p.showFooter ? "inline" : "split"}
+              align="left"
+            />
+            {p.showFooter && (
+              <div className="w-[340px]">
+                <MetadataFooter
+                  idLabel={p.idLabel}
+                  serial={p.serial}
+                  dateLabel={p.dateLabel}
+                  date={p.date}
+                  qrDataUrl={p.qrDataUrl}
+                  showQrCode={p.showQrCode}
+                  align="right"
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1121,36 +1126,25 @@ export const PremiumDarkTemplate = forwardRef<HTMLDivElement, TemplateProps>(
 
           <div className="w-full mt-auto">
             <div className="flex justify-between items-end border-t border-[#f8f9fa]/10 pt-3">
-              <div className="w-[340px]">
-                <MetadataFooter
-                  idLabel={p.idLabel}
-                  serial={p.serial}
-                  dateLabel={p.dateLabel}
-                  date={p.date}
-                  qrDataUrl={p.qrDataUrl}
-                  showQrCode={p.showQrCode}
-                  dark
-                />
-              </div>
+              {p.showFooter && (
+                <div className="w-[340px]">
+                  <MetadataFooter
+                    idLabel={p.idLabel}
+                    serial={p.serial}
+                    dateLabel={p.dateLabel}
+                    date={p.date}
+                    qrDataUrl={p.qrDataUrl}
+                    showQrCode={p.showQrCode}
+                    dark
+                  />
+                </div>
+              )}
 
-              <div className="flex gap-14">
-                <SignatureBlock
-                  align="center"
-                  signature={p.sig1Img}
-                  name={p.sig1Name}
-                  role={p.sig1Role}
-                  org={p.sig1Org}
-                  dark
-                />
-                <SignatureBlock
-                  align="center"
-                  signature={p.sig2Img}
-                  name={p.sig2Name}
-                  role={p.sig2Role}
-                  org={p.sig2Org}
-                  dark
-                />
-              </div>
+              <SignatureGroup
+                signatories={p.signatories}
+                layout={p.showFooter ? "inline" : "split"}
+                dark
+              />
             </div>
           </div>
         </div>
@@ -1239,33 +1233,23 @@ export const AcademicTemplate = forwardRef<HTMLDivElement, TemplateProps>(
           </div>
 
           <div className="w-full flex justify-between items-end mt-auto pt-3 border-t border-[#1f2536]/15">
-            <div className="w-[340px]">
-              <MetadataFooter
-                idLabel={p.idLabel}
-                serial={p.serial}
-                dateLabel={p.dateLabel}
-                date={p.date}
-                qrDataUrl={p.qrDataUrl}
-                showQrCode={p.showQrCode}
-              />
-            </div>
+            {p.showFooter && (
+              <div className="w-[340px]">
+                <MetadataFooter
+                  idLabel={p.idLabel}
+                  serial={p.serial}
+                  dateLabel={p.dateLabel}
+                  date={p.date}
+                  qrDataUrl={p.qrDataUrl}
+                  showQrCode={p.showQrCode}
+                />
+              </div>
+            )}
 
-            <div className="flex gap-14">
-              <SignatureBlock
-                align="center"
-                signature={p.sig1Img}
-                name={p.sig1Name}
-                role={p.sig1Role}
-                org={p.sig1Org}
-              />
-              <SignatureBlock
-                align="center"
-                signature={p.sig2Img}
-                name={p.sig2Name}
-                role={p.sig2Role}
-                org={p.sig2Org}
-              />
-            </div>
+            <SignatureGroup
+              signatories={p.signatories}
+              layout={p.showFooter ? "inline" : "split"}
+            />
           </div>
         </div>
       </div>
@@ -1342,32 +1326,25 @@ export const CreativeTemplate = forwardRef<HTMLDivElement, TemplateProps>(
           </div>
 
           <div className="absolute right-[56px] bottom-[48px] w-[26%] flex flex-col gap-6">
-            <SignatureBlock
+            <SignatureGroup
+              signatories={p.signatories}
+              layout="stack"
               align="right"
-              signature={p.sig1Img}
-              name={p.sig1Name}
-              role={p.sig1Role}
-              org={p.sig1Org}
-            />
-            <SignatureBlock
-              align="right"
-              signature={p.sig2Img}
-              name={p.sig2Name}
-              role={p.sig2Role}
-              org={p.sig2Org}
             />
 
-            <div className="pt-2 border-t-2 border-[#b8862e]">
-              <MetadataFooter
-                idLabel={p.idLabel}
-                serial={p.serial}
-                dateLabel={p.dateLabel}
-                date={p.date}
-                qrDataUrl={p.qrDataUrl}
-                showQrCode={p.showQrCode}
-                align="right"
-              />
-            </div>
+            {p.showFooter && (
+              <div className="pt-2 border-t-2 border-[#b8862e]">
+                <MetadataFooter
+                  idLabel={p.idLabel}
+                  serial={p.serial}
+                  dateLabel={p.dateLabel}
+                  date={p.date}
+                  qrDataUrl={p.qrDataUrl}
+                  showQrCode={p.showQrCode}
+                  align="right"
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1452,34 +1429,25 @@ export const ExecutiveTemplate = forwardRef<HTMLDivElement, TemplateProps>(
             </div>
 
             <div className="w-full flex justify-between items-end mt-auto border-t border-[#1f2536]/15 pt-3">
-              <div className="flex gap-14">
-                <SignatureBlock
-                  align="left"
-                  signature={p.sig1Img}
-                  name={p.sig1Name}
-                  role={p.sig1Role}
-                  org={p.sig1Org}
-                />
-                <SignatureBlock
-                  align="left"
-                  signature={p.sig2Img}
-                  name={p.sig2Name}
-                  role={p.sig2Role}
-                  org={p.sig2Org}
-                />
-              </div>
+              <SignatureGroup
+                signatories={p.signatories}
+                layout={p.showFooter ? "inline" : "split"}
+                align="left"
+              />
 
-              <div className="w-[360px]">
-                <MetadataFooter
-                  idLabel={p.idLabel}
-                  serial={p.serial}
-                  dateLabel={p.dateLabel}
-                  date={p.date}
-                  qrDataUrl={p.qrDataUrl}
-                  showQrCode={p.showQrCode}
-                  align="right"
-                />
-              </div>
+              {p.showFooter && (
+                <div className="w-[360px]">
+                  <MetadataFooter
+                    idLabel={p.idLabel}
+                    serial={p.serial}
+                    dateLabel={p.dateLabel}
+                    date={p.date}
+                    qrDataUrl={p.qrDataUrl}
+                    showQrCode={p.showQrCode}
+                    align="right"
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>

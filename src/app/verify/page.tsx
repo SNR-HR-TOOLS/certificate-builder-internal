@@ -34,6 +34,13 @@ function Row({
   );
 }
 
+const SIGNATORY_LABELS = [
+  "Primary Signatory",
+  "Secondary Signatory",
+  "Third Signatory",
+  "Fourth Signatory",
+];
+
 function VerifyContent() {
   const searchParams = useSearchParams();
   const [copied, setCopied] = useState(false);
@@ -50,12 +57,22 @@ function VerifyContent() {
       searchParams.get("org") ??
       searchParams.get("brand") ??
       "SNR Edatas Private Limited",
-    sig1Name: searchParams.get("sig1Name") ?? searchParams.get("mentor"),
-    sig1Role: searchParams.get("sig1Role") ?? searchParams.get("role"),
-    sig2Name: searchParams.get("sig2Name"),
-    sig2Role: searchParams.get("sig2Role"),
     body: searchParams.get("body") ?? undefined,
   };
+
+  // sig1Name/sig1Role, sig2Name/sig2Role, ... ("mentor"/"role" are from old links)
+  const signatories = SIGNATORY_LABELS.map((label, idx) => {
+    const n = idx + 1;
+    return {
+      label,
+      name:
+        searchParams.get(`sig${n}Name`) ??
+        (n === 1 ? searchParams.get("mentor") : null),
+      role:
+        searchParams.get(`sig${n}Role`) ??
+        (n === 1 ? searchParams.get("role") : null),
+    };
+  }).filter((sig) => sig.name);
 
   const handleCopyLink = () => {
     if (typeof window !== "undefined") {
@@ -151,19 +168,13 @@ function VerifyContent() {
               />
             )}
 
-            {s.sig1Name && (
+            {signatories.map((sig) => (
               <Row
-                label="Primary Signatory"
-                value={`${s.sig1Name} (${s.sig1Role || "Authorized Signatory"})`}
+                key={sig.label}
+                label={sig.label}
+                value={sig.role ? `${sig.name} (${sig.role})` : sig.name}
               />
-            )}
-
-            {s.sig2Name && (
-              <Row
-                label="Secondary Signatory"
-                value={`${s.sig2Name} (${s.sig2Role || "SNR Edatas Private Limited"})`}
-              />
-            )}
+            ))}
 
             {s.body && (
               <div className="pt-3.5 pb-2 border-b border-[#e6e1d2]">
