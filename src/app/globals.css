@@ -60,6 +60,10 @@
 }
 
 :root {
+  /* Self-hosted fonts, imported from @fontsource packages in layout.tsx */
+  --font-cormorant: "Cormorant Garamond Variable", "Times New Roman", serif;
+  --font-great-vibes: "Great Vibes", cursive;
+  --font-montserrat: "Montserrat Variable", Arial, sans-serif;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
@@ -138,6 +142,7 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-montserrat);
   }
 }
 

@@ -332,7 +332,7 @@ function MetadataFooter({
             {serial}
           </strong>
         </span>
-        <span className="opacity-40 font-light">|</span>
+        <span className="opacity-40 font-normal">|</span>
         <span>
           {dateLabel}:{" "}
           <strong className={dark ? "text-white" : "text-[#1f2536]"}>
@@ -664,7 +664,7 @@ export const MinimalistTemplate = forwardRef<HTMLDivElement, TemplateProps>(
               lineColor="bg-[#b8862e]"
             />
 
-            <div className="mt-4 max-w-[680px] text-center text-[13.5px] text-[#50545e] font-light leading-relaxed">
+            <div className="mt-4 max-w-[680px] text-center text-[13.5px] text-[#50545e] font-normal leading-relaxed">
               {renderFormattedBody(p.body, "font-semibold text-[#1b1c20]")}
             </div>
 
@@ -1306,7 +1306,7 @@ export const CreativeTemplate = forwardRef<HTMLDivElement, TemplateProps>(
               alt="Company logo"
               className="object-contain max-h-[46px] w-auto mb-4"
             />
-            <h1 className="text-[38px] font-black tracking-tight leading-none text-[#1f2536] uppercase">
+            <h1 className="text-[38px] font-bold tracking-tight leading-none text-[#1f2536] uppercase">
               {p.title}
             </h1>
             <div className="flex items-center gap-3 mt-2 mb-4">
