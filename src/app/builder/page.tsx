@@ -113,7 +113,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Manager, Human Resources",
+    sig2Name: "Dy. General Manager - HR",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-CMMI-2026-0842",
@@ -164,7 +164,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Manager, Human Resources",
+    sig2Name: "Dy. General Manager - HR",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-TRN-2026-1120",
@@ -190,7 +190,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Manager, Human Resources",
+    sig2Name: "Dy. General Manager - HR",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-EXC-2026-0045",
@@ -215,7 +215,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Manager, Human Resources",
+    sig2Name: "Dy. General Manager - HR",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-APP-2026-0198",
@@ -241,7 +241,7 @@ const PRESETS: Preset[] = [
     sig1Name: "Authorized Signatory",
     sig1Role: "Authorized Signatory",
     sig1Org: "SNR Edatas Private Limited",
-    sig2Name: "Manager, Human Resources",
+    sig2Name: "Dy. General Manager - HR",
     sig2Role: "SNR Edatas Private Limited",
     sig2Org: "SNR Edatas Private Limited",
     serial: "SNR-CERT-2026-001",
@@ -1874,7 +1874,7 @@ function SignatoryCard({
           label="Signatory Name / Title"
           value={signatory.name}
           onChange={(name) => onChange({ name })}
-          hint="e.g. Manager, Human Resources, G. Mallikarjuna"
+          hint="e.g. Dy. General Manager - HR, G. Mallikarjuna"
         />
         <Field
           label="Designation / Role"
